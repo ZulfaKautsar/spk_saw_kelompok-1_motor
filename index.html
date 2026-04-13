@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPK Metode SAW — Kelompok 1 · Sepeda Listrik</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+
+<body>
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="container">
+
+        <!-- KELOMPOK BANNER -->
+        <div class="group-banner">
+            <div class="group-badge">Kelompok 1</div>
+            <div class="group-info">
+                <h2>TEMA: PEMILIHAN SEPEDA LISTRIK TERBAIK</h2>
+                <div class="group-members">
+                    <div class="member-chip"><span>01</span> Zulfa Adzin Kautsar</div>
+                    <div class="member-chip"><span>02</span> Muhamad Anang Firmansyah</div>
+                    <div class="member-chip"><span>03</span> Syahrila Rizqi</div>
+                    <div class="member-chip"><span>04</span> Esa Canoe K.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- HEADER -->
+        <div class="header-wrap">
+            <img src="logo.jpg" alt="Logo Polindra" class="header-logo">
+            <div class="header-text">
+                <h1>Sistem Pendukung Keputusan <span>·</span> Metode SAW</h1>
+                <div class="subtitle">
+                    <strong>Simple Additive Weighting (SAW)</strong> — Pemilihan Sepeda Listrik Terbaik<br>
+                    Program Studi D4 Sistem Informasi Kota Cerdas · Politeknik Negeri Indramayu<br>
+                    <em>Deployed by Sahid Triambudhi, S.T., M.M.S.I.</em>
+                </div>
+            </div>
+            <div class="header-badge">SAW Engine</div>
+        </div>
+
+        <!-- TOOLBAR -->
+        <div class="toolbar">
+            <button onclick="downloadTemplate()">Download Template</button>
+            <label class="btn-upload">
+                Upload Template
+                <input type="file" id="fileUpload" accept=".xlsx, .xls" onchange="uploadTemplate(event)" style="display:none;">
+            </label>
+
+            <div id="dynamicTools" style="display:none;">
+                <button id="btnHitung" onclick="processSAW()" class="btn-primary" disabled>
+                    Hitung Hasil SAW
+                </button>
+                <button onclick="tambahKriteria()">+ Add Kriteria</button>
+                <button onclick="tambahAlternatif()">+ Add Alternatif</button>
+                <button onclick="resetData()" class="btn-danger">Reset Data</button>
+            </div>
+        </div>
+
+        <!-- LOADING BAR -->
+        <div id="loadingBarContainer" style="display:none; margin-bottom:20px;">
+            <p>Memproses Perhitungan SAW...</p>
+            <div class="progress-container">
+                <div id="progressBar" class="progress-bar"></div>
+            </div>
+        </div>
+
+        <!-- TABLE & RESULT -->
+        <div id="dataTableContainer">
+            <p class="placeholder-text">Silakan upload template Excel (.xlsx) atau download template terlebih dahulu.</p>
+        </div>
+
+        <div id="resultContainer"></div>
+    </div>
+
+    <script>
+    (function() {
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let W, H;
+        let mouse = { x: 0, y: 0 };
+
+        function resize() {
+            W = canvas.width = window.innerWidth;
+            H = canvas.height = window.innerHeight;
+        }
+        resize();
+        window.addEventListener('resize', resize);
+        window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+        // GRID FLOOR
+        function drawGrid(t) {
+            const HORIZON_Y = H * 0.72;
+            const VP_X = W / 2 + (mouse.x - W / 2) * 0.03;
+
+            // Vertical lines
+            for (let x = -22; x <= 22; x++) {
+                const px = VP_X + x * 55;
+                const alpha = Math.max(0, 0.16 - Math.abs(x) * 0.006);
+                const grad = ctx.createLinearGradient(0, HORIZON_Y, 0, H);
+                grad.addColorStop(0, `rgba(0,220,255,0)`);
+                grad.addColorStop(0.4, `rgba(0,220,255,${alpha})`);
+                grad.addColorStop(1, `rgba(0,220,255,${alpha * 0.4})`);
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                const topX = VP_X + (px - VP_X) * 0.0005;
+                ctx.moveTo(topX, HORIZON_Y);
+                ctx.lineTo(px, H + 60);
+                ctx.stroke();
+            }
+
+            // Horizontal lines scrolling
+            const speed = 55;
+            const offset = (t * 0.055) % speed;
+            for (let i = 0; i < 22; i++) {
+                const prog = ((i * speed + offset) / (22 * speed));
+                const y = HORIZON_Y + Math.pow(prog, 2.5) * (H - HORIZON_Y + 60);
+                if (y < HORIZON_Y) continue;
+                const alpha = Math.pow(prog, 1.6) * 0.25;
+                const spread = (y - HORIZON_Y) * 1.85;
+                ctx.strokeStyle = `rgba(0,220,255,${alpha})`;
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(VP_X - spread, y);
+                ctx.lineTo(VP_X + spread, y);
+                ctx.stroke();
+            }
+        }
+
+        // STARS
+        const STAR_COUNT = 200;
+        const stars = Array.from({ length: STAR_COUNT }, () => ({
+            x: Math.random(),
+            y: Math.random() * 0.72,
+            r: Math.random() * 1.5 + 0.2,
+            alpha: Math.random() * 0.8 + 0.15,
+            phase: Math.random() * Math.PI * 2,
+            twinkle: Math.random() * 0.003 + 0.0005,
+            color: Math.random() < 0.12 ? '0,255,136' : Math.random() < 0.08 ? '255,220,80' : '0,220,255'
+        }));
+
+        function drawStars(t) {
+            stars.forEach(s => {
+                const flicker = s.alpha * (0.65 + 0.35 * Math.sin(t * s.twinkle * 1000 + s.phase));
+                ctx.beginPath();
+                ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${s.color},${flicker})`;
+                ctx.fill();
+                if (s.r > 1.1) {
+                    ctx.beginPath();
+                    ctx.arc(s.x * W, s.y * H, s.r * 3.5, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(${s.color},${flicker * 0.07})`;
+                    ctx.fill();
+                }
+            });
+        }
+
+        // FLOATING PARTICLES
+        const particles = Array.from({ length: 60 }, () => ({
+            x: Math.random() * 1500,
+            y: Math.random() * 800,
+            vx: (Math.random() - 0.5) * 0.35,
+            vy: -Math.random() * 0.5 - 0.08,
+            r: Math.random() * 2.2 + 0.4,
+            alpha: Math.random() * 0.55 + 0.1,
+            color: Math.random() < 0.25 ? '0,255,136' : Math.random() < 0.1 ? '255,200,0' : '0,220,255',
+            life: Math.random(),
+        }));
+
+        function drawParticles() {
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.0018;
+                if (p.life <= 0 || p.y < -20) {
+                    p.x = Math.random() * W;
+                    p.y = H * 0.72 + Math.random() * 60;
+                    p.life = Math.random() * 0.7 + 0.3;
+                    p.vx = (Math.random() - 0.5) * 0.35;
+                    p.vy = -Math.random() * 0.5 - 0.08;
+                }
+                const a = p.alpha * p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${p.color},${a})`;
+                ctx.fill();
+            });
+        }
+
+        // NEBULA ORBS
+        function drawNebula(t) {
+            const mx = mouse.x || W * 0.5;
+            const my = mouse.y || H * 0.35;
+            const pulse = 0.5 + 0.5 * Math.sin(t * 0.0007);
+            const pulse2 = 0.5 + 0.5 * Math.sin(t * 0.0011 + 2);
+
+            const gL = ctx.createRadialGradient(
+                mx * 0.06 + W * 0.06, my * 0.05 + H * 0.15, 0,
+                mx * 0.06 + W * 0.06, my * 0.05 + H * 0.15, 340 + pulse * 40
+            );
+            gL.addColorStop(0, `rgba(0,220,255,${0.065 + pulse * 0.02})`);
+            gL.addColorStop(1, 'rgba(0,220,255,0)');
+            ctx.fillStyle = gL;
+            ctx.fillRect(0, 0, W, H);
+
+            const gR = ctx.createRadialGradient(
+                W * 0.92 - mx * 0.04, my * 0.03 + H * 0.22, 0,
+                W * 0.92 - mx * 0.04, my * 0.03 + H * 0.22, 280 + pulse2 * 30
+            );
+            gR.addColorStop(0, `rgba(0,255,136,${0.045 + pulse2 * 0.015})`);
+            gR.addColorStop(1, 'rgba(0,255,136,0)');
+            ctx.fillStyle = gR;
+            ctx.fillRect(0, 0, W, H);
+
+            // Horizon center glow
+            const gC = ctx.createRadialGradient(W / 2, H * 0.72, 0, W / 2, H * 0.72, 280 + pulse * 70);
+            gC.addColorStop(0, `rgba(0,220,255,${0.07 * pulse})`);
+            gC.addColorStop(0.5, `rgba(0,180,255,${0.02 * pulse})`);
+            gC.addColorStop(1, 'rgba(0,220,255,0)');
+            ctx.fillStyle = gC;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        // SHOOTING STARS
+        let shooters = [];
+        let nextShoot = 1500;
+        function handleShooters(t) {
+            if (t > nextShoot) {
+                shooters.push({
+                    x: Math.random() * W * 0.65 + W * 0.1,
+                    y: Math.random() * H * 0.38,
+                    len: Math.random() * 100 + 50,
+                    speed: Math.random() * 7 + 5,
+                    alpha: 1,
+                    angle: Math.PI / 4 + (Math.random() - 0.5) * 0.35,
+                });
+                nextShoot = t + Math.random() * 5000 + 2500;
+            }
+            shooters = shooters.filter(s => s.alpha > 0.02);
+            shooters.forEach(s => {
+                ctx.save();
+                ctx.translate(s.x, s.y);
+                ctx.rotate(s.angle);
+                const g = ctx.createLinearGradient(-s.len, 0, 4, 0);
+                g.addColorStop(0, 'rgba(255,255,255,0)');
+                g.addColorStop(0.7, `rgba(180,235,255,${s.alpha * 0.6})`);
+                g.addColorStop(1, `rgba(220,245,255,${s.alpha})`);
+                ctx.strokeStyle = g;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-s.len, 0);
+                ctx.lineTo(4, 0);
+                ctx.stroke();
+                // Head glow
+                ctx.beginPath();
+                ctx.arc(4, 0, 2.5, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(200,240,255,${s.alpha * 0.8})`;
+                ctx.fill();
+                ctx.restore();
+                s.x += Math.cos(s.angle) * s.speed;
+                s.y += Math.sin(s.angle) * s.speed;
+                s.alpha -= 0.025;
+            });
+        }
+
+        function loop(t) {
+            ctx.clearRect(0, 0, W, H);
+            drawNebula(t);
+            drawStars(t);
+            drawGrid(t);
+            drawParticles();
+            handleShooters(t);
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+    })();
+    </script>
+
+    <script src="data.js"></script>
+    <script src="utils.js"></script>
+    <script src="table.js"></script>
+    <script src="saw.js"></script>
+    <script src="excel.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
